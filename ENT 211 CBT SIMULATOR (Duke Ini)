@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ENT 211 CBT - DUKE INI</title>
+    <style>
+        :root {
+            --bg: #0f0f0f;
+            --card: #1a1a1a;
+            --accent: #bb86fc;
+            --text: #e0e0e0;
+            --success: #03dac6;
+            --error: #cf6679;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            margin: 0; 
+            display: flex; 
+            flex-direction: column;
+            height: 100vh; 
+            overflow: hidden;
+            background-image: linear-gradient(rgba(15, 15, 15, 0.96), rgba(15, 15, 15, 0.96)), 
+                              url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='250' height='150'><text x='20' y='80' fill='rgba(187,134,252,0.07)' font-size='22' font-weight='bold' transform='rotate(-25, 125, 75)'>MADE BY DUKE INI</text></svg>");
+        }
+
+        #setup-layer { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 100; padding: 20px; }
+        
+        .setup-card { background: var(--card); padding: 30px; width: 100%; max-width: 400px;
+            border-radius: 15px; border: 1px solid var(--accent); text-align: center; box-sizing: border-box; }
+
+        #main-app { display: none; width: 100%; height: 100%; flex-direction: column; }
+
+        /* Desktop Layout */
+        @media (min-width: 769px) {
+            #main-app { flex-direction: row; }
+            .sidebar { width: 300px; border-left: 1px solid #333; }
+        }
+
+        .exam-content { flex: 1; padding: 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        
+        .sidebar { 
+            background: #121212; 
+            padding: 15px;
+            display: flex; 
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Mobile specific Map adjustment */
+        @media (max-width: 768px) {
+            .sidebar { order: -1; border-bottom: 1px solid #333; height: auto; }
+            .timer { font-size: 1.8rem !important; margin-bottom: 5px !important; }
+            .nav-grid { display: none !important; } /* Hide map on mobile to save space, or show as a small bar */
+            .btn-submit { margin-top: 10px; }
+        }
+
+        .q-card { background: var(--card); padding: 20px; border-radius: 10px;
+            margin-bottom: 15px; border-left: 5px solid var(--accent); }
+        
+        .option { display: block; padding: 15px; margin: 10px 0; background: #252525; 
+            border-radius: 8px; cursor: pointer; transition: 0.2s; -webkit-tap-highlight-color: transparent; }
+        
+        .option:active { background: #333; }
+        
+        .option.correct { border: 2px solid var(--success); background: rgba(3, 218, 198, 0.1); }
+        .option.wrong { border: 2px solid var(--error); background: rgba(207, 102, 121, 0.1); }
+
+        .timer { font-size: 2.2rem; font-weight: bold; color: var(--error); text-align: center; margin-bottom: 15px; }
+        
+        .nav-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; overflow-y: auto; max-height: 200px; }
+        
+        .nav-box { padding: 8px; background: #333; text-align: center; border-radius: 4px; cursor: pointer; font-size: 0.9rem; }
+        .nav-box.answered { background: var(--success); color: #000; }
+        .nav-box.active { border: 2px solid var(--accent); }
+
+        .controls { margin-top: 10px; display: flex; gap: 15px; padding-bottom: 20px; }
+        
+        .btn { padding: 15px 20px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; flex: 1; font-size: 1rem; }
+        .btn-next { background: var(--accent); color: #000; }
+        .btn-submit { background: var(--error); color: white; }
+        
+        #results-screen { display:none; width:100%; padding:20px; overflow-y:auto; text-align:center; box-sizing: border-box;}
+        #review-area { margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="setup-layer">
+    <div class="setup-card">
+        <h1>ENT 211</h1>
+        <p>Set Number of Questions:</p>
+        <input type="number" id="user-count" min="1" max="150" value="20" style="background:#333; color:white; border:1px solid var(--accent); padding:12px; width:80%; border-radius:5px; font-size:1.2rem; text-align:center;">
+        <br><br>
+        <button class="btn btn-next" onclick="initExam()">Start Exam</button>
+    </div>
+</div>
+
+<div id="main-app">
+    <div class="sidebar">
+        <div class="timer" id="timer-display">10:00</div>
+        <div class="nav-grid" id="nav-map"></div>
+        <button class="btn btn-submit" onclick="submitExam(true)">Submit Paper</button>
+    </div>
+    
+    <div class="exam-content">
+        <div id="question-area"></div>
+        <div class="controls">
+            <button class="btn" style="background:#444; color:white;" onclick="changeQ(-1)">Prev</button>
+            <button class="btn btn-next" onclick="changeQ(1)">Next</button>
+        </div>
+    </div>
+</div>
+
+<div id="results-screen">
+    <h1 id="score-text"></h1>
+    <button class="btn btn-next" onclick="location.reload()" style="max-width:300px; margin-bottom:20px;">Restart</button>
+    <div id="review-area" style="text-align:left; max-width:800px; margin:auto;"></div>
+</div>
+
+<script>
+    // [Logic from original script maintained exactly as requested]
+    const allQuestions = [
+        // ... (150 questions from original list)
+        { q: "Entrepreneurship is best defined as:", a: ["Buying and selling goods", "Risk-taking to create value", "Government regulation", "Employee management"], c: 1 },
+        { q: "Entrepreneurs contribute to economic growth by:", a: ["Increasing taxes", "Creating jobs and innovation", "Reducing competition", "Limiting trade"], c: 1 },
+        { q: "A key characteristic of successful entrepreneurs is:", a: ["Risk aversion", "Creativity and resilience", "Dependence on others", "Avoidance of change"], c: 1 },
+        { q: "Which of the following is NOT a function of entrepreneurship?", a: ["Innovation", "Risk-bearing", "Wealth creation", "Tax collection"], c: 3 },
+        { q: "The difference between an entrepreneur and a manager is:", a: ["Entrepreneurs take risks, managers control resources", "Managers innovate, entrepreneurs supervise", "Entrepreneurs avoid risks, managers take them", "Managers own businesses, entrepreneurs do not"], c: 0 },
+        { q: "Which of these is a type of entrepreneur?", a: ["Social entrepreneur", "Political entrepreneur", "Corporate entrepreneur", "All of the above"], c: 3 },
+        { q: "The entrepreneurial process begins with:", a: ["Financing", "Idea generation", "Marketing", "Hiring employees"], c: 1 },
+        { q: "Which of the following is NOT a barrier to entrepreneurship?", a: ["Lack of capital", "Fear of failure", "Government support", "Poor infrastructure"], c: 2 },
+        { q: "Entrepreneurs are often described as:", a: ["Innovators", "Risk-takers", "Leaders", "All of the above"], c: 3 },
+        { q: "Which of these is an example of intrapreneurship?", a: ["Starting a new company", "Innovating within an existing company", "Selling goods in a market", "Government regulation"], c: 1 },
+        { q: "The role of entrepreneurship in society includes:", a: ["Job creation", "Innovation", "Wealth distribution", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a reward of entrepreneurship?", a: ["Profit", "Independence", "Guaranteed success", "Personal satisfaction"], c: 2 },
+        { q: "Entrepreneurs often face:", a: ["Uncertainty", "Competition", "Risk", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of innovation?", a: ["Product innovation", "Process innovation", "Tax innovation", "Marketing innovation"], c: 2 },
+        { q: "The entrepreneurial mindset includes:", a: ["Creativity", "Resilience", "Adaptability", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a factor influencing entrepreneurship?", a: ["Cultural values", "Access to finance", "Government policies", "Weather patterns"], c: 3 },
+        { q: "Entrepreneurs differ from inventors because:", a: ["Entrepreneurs commercialize inventions", "Inventors always manage businesses", "Entrepreneurs avoid risks", "Inventors focus on marketing"], c: 0 },
+        { q: "Which of these is NOT a role of entrepreneurs in commerce?", a: ["Creating demand", "Expanding markets", "Collecting taxes", "Introducing innovations"], c: 2 },
+        { q: "Entrepreneurship education helps students to:", a: ["Memorize facts", "Develop entrepreneurial skills", "Avoid risks", "Depend on government"], c: 1 },
+        { q: "Which of these is NOT a function of entrepreneurs?", a: ["Risk-taking", "Innovation", "Tax collection", "Resource organization"], c: 2 },
+        { q: "Market segmentation helps entrepreneurs to:", a: ["Increase production", "Target specific customer groups", "Reduce employee turnover", "Improve taxation"], c: 1 },
+        { q: "Which of these is a digital marketing tool?", a: ["Radio advertising", "Social media campaigns", "Newspaper classifieds", "Word-of-mouth"], c: 1 },
+        { q: "Branding is important because it:", a: ["Reduces costs", "Creates customer loyalty", "Eliminates competition", "Increases taxation"], c: 1 },
+        { q: "Marketing mix is also known as:", a: ["4Ps (Product, Price, Place, Promotion)", "3Rs (Risk, Return, Reward)", "5Cs (Cost, Customer, Competition, Channel, Communication)", "None of the above"], c: 0 },
+        { q: "Which of these is NOT part of the marketing mix?", a: ["Product", "Price", "Place", "Tax"], c: 3 },
+        { q: "Promotion in marketing refers to:", a: ["Advertising and sales strategies", "Employee recruitment", "Tax reduction", "Product innovation"], c: 0 },
+        { q: "Market research helps entrepreneurs to:", a: ["Understand customer needs", "Reduce taxes", "Increase employee turnover", "Avoid innovation"], c: 0 },
+        { q: "Which of these is NOT a type of market segmentation?", a: ["Demographic", "Geographic", "Psychographic", "Tax-based"], c: 3 },
+        { q: "Customer relationship management (CRM) focuses on:", a: ["Building long-term customer loyalty", "Reducing production costs", "Avoiding competition", "Increasing taxes"], c: 0 },
+        { q: "Which of these is NOT a digital marketing channel?", a: ["Email", "Social media", "Television", "Search engines"], c: 2 },
+        { q: "Entrepreneurs use marketing to:", a: ["Create awareness", "Build demand", "Differentiate products", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a benefit of branding?", a: ["Customer loyalty", "Higher prices", "Guaranteed success", "Market differentiation"], c: 2 },
+        { q: "Advertising is different from publicity because:", a: ["Advertising is paid, publicity is free", "Publicity is paid, advertising is free", "Both are free", "Both are paid"], c: 0 },
+        { q: "Which of these is NOT a promotional tool?", a: ["Advertising", "Sales promotion", "Public relations", "Tax collection"], c: 3 },
+        { q: "Entrepreneurs use pricing strategies to:", a: ["Maximize profit", "Attract customers", "Compete effectively", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a factor influencing pricing?", a: ["Cost of production", "Customer demand", "Government taxes", "Weather patterns"], c: 3 },
+        { q: "Which of these is NOT a type of pricing strategy?", a: ["Penetration pricing", "Skimming pricing", "Psychological pricing", "Tax pricing"], c: 3 },
+        { q: "Entrepreneurs use distribution channels to:", a: ["Deliver products to customers", "Reduce taxes", "Increase employee turnover", "Avoid innovation"], c: 0 },
+        { q: "Which of these is NOT a benefit of digital marketing?", a: ["Wider reach", "Lower cost", "Guaranteed success", "Real-time feedback"], c: 2 },
+        { q: "Marketing helps entrepreneurs to:", a: ["Identify opportunities", "Build customer loyalty", "Increase sales", "All of the above"], c: 3 },
+        { q: "Distribution channels refer to:", a: ["Path goods take from producer to consumer", "Employee recruitment methods", "Tax collection systems", "Innovation processes"], c: 0 },
+        { q: "E-commerce is defined as:", a: ["Electronic buying and selling of goods/services", "Government regulation of trade", "Physical retailing only", "Import restrictions"], c: 0 },
+        { q: "Which of the following is NOT a type of trade?", a: ["Domestic trade", "International trade", "Retail trade", "Tax trade"], c: 3 },
+        { q: "Retail trade involves:", a: ["Selling goods directly to consumers", "Selling goods to wholesalers", "Exporting goods abroad", "Government regulation"], c: 0 },
+        { q: "Wholesale trade involves:", a: ["Selling goods in bulk to retailers", "Selling goods directly to consumers", "Importing goods only", "Tax collection"], c: 0 },
+        { q: "International trade refers to:", a: ["Exchange of goods/services across countries", "Domestic trade only", "Retail trade only", "Tax collection"], c: 0 },
+        { q: "Which of these is NOT a benefit of commerce?", a: ["Exchange of goods", "Wealth creation", "Tax evasion", "Employment generation"], c: 2 },
+        { q: "Entrepreneurs use commerce to:", a: ["Expand markets", "Increase sales", "Build customer loyalty", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a barrier to commerce?", a: ["Tariffs", "Quotas", "Free trade agreements", "Poor infrastructure"], c: 2 },
+        { q: "Which of these is NOT a type of e-commerce?", a: ["B2B", "B2C", "C2C", "Tax-to-tax"], c: 3 },
+        { q: "Commerce helps entrepreneurs to:", a: ["Access new markets", "Increase profits", "Build customer loyalty", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a function of commerce?", a: ["Exchange of goods", "Distribution", "Tax collection", "Financing"], c: 2 },
+        { q: "Trade barriers include:", a: ["Tariffs", "Quotas", "Embargoes", "All of the above"], c: 3 },
+        { q: "Free trade agreements are designed to:", a: ["Increase tariffs", "Reduce trade barriers", "Limit commerce", "Restrict entrepreneurs"], c: 1 },
+        { q: "Which of these is NOT a benefit of international trade?", a: ["Access to new markets", "Increased competition", "Guaranteed success", "Exchange of technology"], c: 2 },
+        { q: "Entrepreneurs use commerce to:", a: ["Expand distribution channels", "Increase customer base", "Build brand awareness", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of retailing?", a: ["Online retailing", "Department stores", "Wholesaling", "Supermarkets"], c: 2 },
+        { q: "Which of these is NOT a function of wholesalers?", a: ["Bulk buying", "Storage", "Retail selling", "Distribution"], c: 2 },
+        { q: "Commerce education helps students to:", a: ["Understand trade practices", "Avoid entrepreneurship", "Depend on government", "Ignore innovation"], c: 0 },
+        { q: "Which of these is NOT a challenge of e-commerce?", a: ["Cybersecurity risks", "Logistics issues", "Guaranteed profit", "Payment systems"], c: 2 },
+        { q: "A SWOT analysis evaluates:", a: ["Strengths, Weaknesses, Opportunities, Threats", "Sales, Wages, Operations, Taxes", "Strategy, Work, Organization, Technology", "Systems, Wealth, Opportunities, Trade"], c: 0 },
+        { q: "A business plan is important because it:", a: ["Provides a roadmap for success", "Eliminates competition", "Guarantees profit", "Reduces innovation"], c: 0 },
+        { q: "Competitive advantage refers to:", a: ["A unique edge over rivals", "Government support", "Tax reduction", "Employee turnover"], c: 0 },
+        { q: "Feasibility studies help entrepreneurs to:", a: ["Assess viability of business ideas", "Avoid risks completely", "Guarantee success", "Reduce taxes"], c: 0 },
+        { q: "Which of these is NOT a component of a business plan?", a: ["Executive summary", "Marketing plan", "Financial plan", "Tax collection plan"], c: 3 },
+        { q: "Vision statements describe:", a: ["Long-term aspirations of a business", "Daily operations", "Employee salaries", "Government policies"], c: 0 },
+        { q: "Mission statements focus on:", a: ["Purpose and values of a business", "Tax collection", "Employee recruitment", "Innovation only"], c: 0 },
+        { q: "Entrepreneurs use strategy to:", a: ["Gain competitive advantage", "Increase profits", "Build customer loyalty", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of business strategy?", a: ["Cost leadership", "Differentiation", "Focus strategy", "Tax strategy"], c: 3 },
+        { q: "Business models describe:", a: ["How a company creates and delivers value", "Employee recruitment methods", "Government tax policies", "Innovation processes"], c: 0 },
+        { q: "Which of these is NOT a type of business model?", a: ["Subscription model", "Freemium model", "Tax model", "Franchise model"], c: 2 },
+        { q: "Entrepreneurs use innovation strategy to:", a: ["Differentiate products", "Increase customer loyalty", "Build competitive advantage", "All of the above"], c: 3 },
+        { q: "Strategic planning involves:", a: ["Setting long-term goals", "Developing action plans", "Allocating resources", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a benefit of business planning?", a: ["Clear direction", "Resource allocation", "Guaranteed success", "Risk management"], c: 2 },
+        { q: "Entrepreneurs use growth strategies to:", a: ["Expand markets", "Increase profits", "Build brand awareness", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of growth strategy?", a: ["Market penetration", "Market development", "Diversification", "Tax evasion"], c: 3 },
+        { q: "Business strategy helps entrepreneurs to:", a: ["Compete effectively", "Build customer loyalty", "Increase profits", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a challenge of strategic planning?", a: ["Uncertainty", "Competition", "Guaranteed success", "Resource limitations"], c: 2 },
+        { q: "Entrepreneurs use planning to:", a: ["Reduce risks", "Increase efficiency", "Build customer loyalty", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a function of business planning?", a: ["Goal setting", "Resource allocation", "Tax collection", "Risk management"], c: 2 },
+        { q: "Which of these is NOT a source of entrepreneurial finance?", a: ["Angel investors", "Venture capital", "Personal savings", "Tax evasion"], c: 3 },
+        { q: "Bootstrapping means:", a: ["Using personal resources to fund a business", "Borrowing from banks", "Seeking government grants", "Selling company shares"], c: 0 },
+        { q: "Which of these is NOT a type of entrepreneurial finance?", a: ["Debt financing", "Equity financing", "Tax financing", "Grants"], c: 2 },
+        { q: "Venture capitalists provide:", a: ["Equity funding for startups", "Tax collection services", "Employee recruitment", "Government regulation"], c: 0 },
+        { q: "Angel investors are:", a: ["Individuals who invest in startups", "Government officials", "Bank managers", "Tax collectors"], c: 0 },
+        { q: "Which of these is NOT a benefit of bootstrapping?", a: ["Independence", "Control", "Guaranteed success", "Flexibility"], c: 2 },
+        { q: "Entrepreneurs use financial planning to:", a: ["Manage resources", "Reduce risks", "Increase efficiency", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a financial statement?", a: ["Balance sheet", "Income statement", "Cash flow statement", "Tax statement"], c: 3 },
+        { q: "Break-even analysis helps entrepreneurs to:", a: ["Determine when revenue equals costs", "Guarantee profit", "Reduce taxes", "Avoid risks"], c: 0 },
+        { q: "Which of these is NOT a source of short-term finance?", a: ["Trade credit", "Bank overdraft", "Venture capital", "Commercial paper"], c: 2 },
+        { q: "Social entrepreneurship focuses on:", a: ["Profit only", "Solving social problems through business", "Government regulation", "Tax collection"], c: 1 },
+        { q: "Ethical entrepreneurship involves:", a: ["Exploiting customers", "Fair practices and integrity", "Avoiding innovation", "Ignoring stakeholders"], c: 1 },
+        { q: "Sustainability in entrepreneurship means:", a: ["Long-term business practices that protect the environment", "Short-term profit maximization", "Avoiding innovation", "Ignoring customers"], c: 0 },
+        { q: "Entrepreneurs contribute to society by:", a: ["Creating jobs", "Innovating solutions", "Building wealth", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of entrepreneurship?", a: ["Social entrepreneurship", "Corporate entrepreneurship", "Political entrepreneurship", "Tax entrepreneurship"], c: 3 },
+        { q: "Entrepreneurship education helps students to:", a: ["Develop entrepreneurial skills", "Avoid risks completely", "Depend on government", "Ignore innovation"], c: 0 },
+        { q: "Which of these is NOT a benefit of entrepreneurship education?", a: ["Skill development", "Creativity", "Guaranteed success", "Risk management"], c: 2 },
+        { q: "Entrepreneurs use ethics to:", a: ["Build trust", "Increase customer loyalty", "Enhance reputation", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a challenge of social entrepreneurship?", a: ["Limited funding", "Balancing profit and social goals", "Guaranteed success", "Measuring impact"], c: 2 },
+        { q: "Entrepreneurship contributes to national development by:", a: ["Creating jobs", "Promoting innovation", "Increasing GDP", "All of the above"], c: 3 },
+        { q: "A partnership is defined as:", a: ["A business owned by one person", "A business owned by two or more persons", "A government-owned enterprise", "A non-profit organization"], c: 1 },
+        { q: "Which of these is NOT a type of partnership?", a: ["General partnership", "Limited partnership", "Joint venture", "Tax partnership"], c: 3 },
+        { q: "In a general partnership, partners:", a: ["Share profits and liabilities equally", "Avoid risks completely", "Depend on government funding", "Have no responsibilities"], c: 0 },
+        { q: "Limited partners are responsible for:", a: ["Their investment only", "All debts of the business", "Government regulation", "Employee recruitment"], c: 0 },
+        { q: "A partnership agreement should include:", a: ["Profit-sharing ratios", "Duties of partners", "Procedures for dissolution", "All of the above"], c: 3 },
+        { q: "Which of these is NOT an advantage of partnerships?", a: ["Shared resources", "Shared risks", "Unlimited liability", "Diverse skills"], c: 2 },
+        { q: "Dissolution of a partnership occurs when:", a: ["A partner dies", "A partner withdraws", "Bankruptcy occurs", "All of the above"], c: 3 },
+        { q: "Joint ventures are formed to:", a: ["Undertake specific projects", "Avoid risks completely", "Depend on government funding", "Collect taxes"], c: 0 },
+        { q: "Strategic alliances differ from partnerships because:", a: ["They are less formal agreements", "They involve government regulation", "They guarantee success", "They avoid competition"], c: 0 },
+        { q: "Which of these is NOT a disadvantage of partnerships?", a: ["Unlimited liability", "Shared decision-making", "Profit-sharing", "Guaranteed success"], c: 3 },
+        { q: "Partners share profits according to:", a: ["Partnership agreement", "Government regulation", "Tax laws", "Employee contracts"], c: 0 },
+        { q: "Which of these is NOT a duty of partners?", a: ["Loyalty", "Care", "Tax collection", "Good faith"], c: 2 },
+        { q: "Partnerships are taxed as:", a: ["Separate entities", "Pass-through entities", "Government agencies", "Non-profits"], c: 1 },
+        { q: "Which of these is NOT a type of partner?", a: ["Active partner", "Sleeping partner", "Limited partner", "Tax partner"], c: 3 },
+        { q: "Partnerships can raise capital by:", a: ["Partner contributions", "Bank loans", "Venture capital", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a reason for partnership dissolution?", a: ["Death of a partner", "Bankruptcy", "Tax collection", "Agreement termination"], c: 2 },
+        { q: "Partnerships are governed by:", a: ["Partnership Act", "Tax laws", "Government policies", "Employee contracts"], c: 0 },
+        { q: "Which of these is NOT a benefit of partnerships?", a: ["Shared knowledge", "Shared risks", "Guaranteed success", "Increased capital"], c: 2 },
+        { q: "Partnerships differ from corporations because:", a: ["They have unlimited liability", "They are easier to form", "They are not separate legal entities", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of partnership agreement?", a: ["Oral agreement", "Written agreement", "Implied agreement", "Tax agreement"], c: 3 },
+        { q: "Partners are agents of:", a: ["The partnership", "The government", "The employees", "The tax authority"], c: 0 },
+        { q: "Which of these is NOT a right of partners?", a: ["Right to profits", "Right to participate in management", "Right to tax collection", "Right to information"], c: 2 },
+        { q: "Partnerships can be dissolved by:", a: ["Agreement", "Court order", "Bankruptcy", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a type of joint venture?", a: ["Project-based", "Equity-based", "Contractual", "Tax-based"], c: 3 },
+        { q: "Strategic alliances are formed to:", a: ["Share resources", "Enter new markets", "Reduce risks", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a disadvantage of joint ventures?", a: ["Shared risks", "Cultural differences", "Profit-sharing", "Guaranteed success"], c: 3 },
+        { q: "Partnerships are dissolved when:", a: ["Objectives are achieved", "Partners agree", "Court orders dissolution", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a benefit of strategic alliances?", a: ["Access to new markets", "Shared resources", "Guaranteed success", "Risk reduction"], c: 2 },
+        { q: "Partnerships are suitable for:", a: ["Small businesses", "Professional firms", "Family businesses", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a challenge of partnerships?", a: ["Conflict among partners", "Unlimited liability", "Profit-sharing", "Guaranteed success"], c: 3 },
+        { q: "Regulatory bodies exist to:", a: ["Ensure compliance with laws", "Collect taxes only", "Eliminate competition", "Guarantee profits"], c: 0 },
+        { q: "Which of these is NOT a regulatory function?", a: ["Licensing businesses", "Setting safety standards", "Promoting fair competition", "Guaranteeing success"], c: 3 },
+        { q: "In Nigeria, CAC (Corporate Affairs Commission) is responsible for:", a: ["Business registration and regulation", "Tax collection", "Employee recruitment", "Import restrictions"], c: 0 },
+        { q: "SEC (Securities and Exchange Commission) regulates:", a: ["Capital markets", "Tax collection", "Employee recruitment", "Government policies"], c: 0 },
+        { q: "SON (Standards Organisation of Nigeria) ensures:", a: ["Product quality standards", "Tax collection", "Employee recruitment", "Government regulation"], c: 0 },
+        { q: "NAFDAC regulates:", a: ["Food and drug safety", "Tax collection", "Employee recruitment", "Government policies"], c: 0 },
+        { q: "CBN (Central Bank of Nigeria) controls:", a: ["Monetary policy and banking regulation", "Tax collection", "Employee recruitment", "Government policies"], c: 0 },
+        { q: "Which of these is NOT a role of regulatory bodies?", a: ["Protect consumers", "Ensure fair competition", "Guarantee profits", "Enforce standards"], c: 2 },
+        { q: "Regulatory bodies help entrepreneurs by:", a: ["Providing guidelines", "Ensuring compliance", "Building trust", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a regulatory body in Nigeria?", a: ["CAC", "SEC", "SON", "IMF"], c: 3 },
+        { q: "Which of these is NOT a function of CAC?", a: ["Registering companies", "Regulating corporate affairs", "Collecting taxes", "Maintaining company records"], c: 2 },
+        { q: "SEC protects:", a: ["Investors", "Consumers", "Employees", "Government officials"], c: 0 },
+        { q: "SON ensures:", a: ["Product quality", "Fair competition", "Consumer safety", "All of the above"], c: 3 },
+        { q: "NAFDAC ensures:", a: ["Food safety", "Drug quality", "Consumer protection", "All of the above"], c: 3 },
+        { q: "CBN regulates:", a: ["Banks", "Monetary policy", "Inflation", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a benefit of regulation?", a: ["Consumer protection", "Fair competition", "Guaranteed success", "Business credibility"], c: 2 },
+        { q: "Regulatory bodies enforce:", a: ["Standards", "Laws", "Guidelines", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a challenge of regulation?", a: ["Increased costs", "Reduced innovation", "Guaranteed success", "Bureaucracy"], c: 2 },
+        { q: "Entrepreneurs benefit from regulation because:", a: ["It builds trust", "It ensures compliance", "It protects consumers", "All of the above"], c: 3 },
+        { q: "Which of these is NOT a regulatory function of SEC?", a: ["Licensing brokers", "Regulating stock exchanges", "Collecting taxes", "Protecting investors"], c: 2 }
+    ];
+
+    let activeQ = [], currentIdx = 0, userAnswers = {}, timeLeft = 600;
+
+    function shuffle(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function initExam() {
+        let shuffledPool = shuffle([...allQuestions]);
+        let limit = Math.min(document.getElementById('user-count').value, shuffledPool.length);
+        activeQ = shuffledPool.slice(0, limit);
+
+        activeQ.forEach(q => {
+            let correctText = q.a[q.c];
+            shuffle(q.a);
+            q.c = q.a.indexOf(correctText);
+        });
+
+        document.getElementById('setup-layer').style.display = 'none';
+        document.getElementById('main-app').style.display = 'flex';
+        renderQ(); startTimer();
+    }
+
+    function renderQ() {
+        const q = activeQ[currentIdx];
+        let html = `<div class="q-card"><h2>Question ${currentIdx+1}</h2><p>${q.q}</p>`;
+        q.a.forEach((opt, i) => {
+            html += `<label class="option"><input type="radio" name="ans" value="${i}" ${userAnswers[currentIdx] == i ? 'checked' : ''} onchange="userAnswers[${currentIdx}]=${i}; renderMap();"> ${opt}</label>`;
+        });
+        document.getElementById('question-area').innerHTML = html + `</div>`;
+        renderMap();
+        document.querySelector('.exam-content').scrollTop = 0; // Scroll back up on mobile
+    }
+
+    function renderMap() {
+        let html = '';
+        activeQ.forEach((_, i) => html += `<div class="nav-box ${userAnswers[i] != undefined ? 'answered' : ''} ${currentIdx == i ? 'active' : ''}" onclick="currentIdx=${i}; renderQ();">${i+1}</div>`);
+        document.getElementById('nav-map').innerHTML = html;
+    }
+
+    function changeQ(d) { if(currentIdx+d >= 0 && currentIdx+d < activeQ.length) { currentIdx += d; renderQ(); } }
+
+    function startTimer() {
+        const t = setInterval(() => {
+            let m = Math.floor(timeLeft/60), s = timeLeft%60;
+            document.getElementById('timer-display').innerText = `${m}:${s<10?'0'+s:s}`;
+            if(timeLeft-- <= 0) { clearInterval(t); submitExam(false); }
+        }, 1000);
+    }
+
+    function submitExam(m) {
+        if(m && !confirm("Submit now?")) return;
+        document.getElementById('main-app').style.display = 'none';
+        let score = 0, reviewHtml = '';
+        activeQ.forEach((q, i) => {
+            let isCorrect = userAnswers[i] == q.c;
+            if(isCorrect) score++;
+            reviewHtml += `<div class="q-card"><h3>Question ${i+1}</h3><p>${q.q}</p>`;
+            q.a.forEach((opt, optIdx) => {
+                let cls = (optIdx == q.c) ? 'correct' : (optIdx == userAnswers[i] ? 'wrong' : '');
+                reviewHtml += `<div class="option ${cls}">${opt} ${optIdx == q.c ? '✓' : ''}</div>`;
+            });
+            reviewHtml += `</div>`;
+        });
+        document.getElementById('results-screen').style.display = 'block';
+        document.getElementById('score-text').innerText = `Final Score: ${score} / ${activeQ.length} (${((score/activeQ.length)*100).toFixed(1)}%)`;
+        document.getElementById('review-area').innerHTML = reviewHtml;
+    }
+</script>
+</body>
+</html>
